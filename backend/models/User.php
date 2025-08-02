@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/security.php';
 
 class User
 {
@@ -15,7 +16,27 @@ class User
      */
     public function register($username, $email, $password)
     {
+        global $security;
+
         try {
+            // Validate input
+            $validationRules = [
+                'username' => ['required' => true, 'min_length' => 3, 'max_length' => 50],
+                'email' => ['required' => true, 'email' => true, 'max_length' => 100],
+                'password' => ['required' => true, 'min_length' => 8, 'max_length' => 255]
+            ];
+
+            $input = ['username' => $username, 'email' => $email, 'password' => $password];
+            $errors = $security->validateInput($input, $validationRules);
+
+            if (!empty($errors)) {
+                return ['success' => false, 'message' => implode(' ', $errors)];
+            }
+
+            // Sanitize input
+            $username = $security->sanitizeInput($username);
+            $email = $security->sanitizeInput($email, 'email');
+
             // Check if email already exists
             $stmt = $this->pdo->prepare("SELECT id FROM users WHERE email = ?");
             $stmt->execute([$email]);
@@ -24,45 +45,97 @@ class User
                 return ['success' => false, 'message' => 'Email already registered.'];
             }
 
-            // Hash password
-            $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+            // Hash password using security module
+            $hashedPassword = $security->hashPassword($password);
 
             // Insert new user
             $stmt = $this->pdo->prepare("INSERT INTO users (username, email, password, created_at) VALUES (?, ?, ?, NOW())");
             $stmt->execute([$username, $email, $hashedPassword]);
 
+            // Log successful registration
+            $security->logSecurityEvent('user_registered', ['email' => $email, 'username' => $username]);
+
             return ['success' => true, 'message' => 'Registration successful!'];
         } catch (PDOException $e) {
+            $security->logSecurityEvent('registration_failed', ['error' => $e->getMessage()]);
             return ['success' => false, 'message' => 'Registration failed. Please try again.'];
         }
     }
 
     /**
-     * Login user
+     * Login user (accepts email or username)
      */
-    public function login($email, $password)
+    public function login($identifier, $password)
     {
+        global $security;
+
         try {
-            $stmt = $this->pdo->prepare("SELECT id, username, email, password, is_admin FROM users WHERE email = ?");
-            $stmt->execute([$email]);
+            // Check rate limiting
+            $identifierKey = $identifier;
+            if (!$security->checkRateLimit('login', $identifierKey, 5, 300)) {
+                $security->logSecurityEvent('login_rate_limit_exceeded', ['identifier' => $identifier]);
+                return ['success' => false, 'message' => 'Too many login attempts. Please try again in 5 minutes.'];
+            }
+
+            // Sanitize input
+            $identifier = $security->sanitizeInput($identifier);
+
+            // Check if identifier is email or username
+            $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL);
+
+            if ($isEmail) {
+                $stmt = $this->pdo->prepare("SELECT id, username, email, password, is_admin FROM users WHERE email = ?");
+            } else {
+                $stmt = $this->pdo->prepare("SELECT id, username, email, password, is_admin FROM users WHERE username = ?");
+            }
+
+            $stmt->execute([$identifier]);
             $user = $stmt->fetch();
 
-            if ($user && password_verify($password, $user['password'])) {
-                // Start session if not already started
+            if ($user && $security->verifyPassword($password, $user['password'])) {
+                // Check if password hash needs to be updated
+                if ($security->passwordNeedsRehash($user['password'])) {
+                    $newHash = $security->hashPassword($password);
+                    $stmt = $this->pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
+                    $stmt->execute([$newHash, $user['id']]);
+
+                    // Log password rehash
+                    $security->logSecurityEvent('password_rehashed', ['user_id' => $user['id']]);
+                }
+
+                // Regenerate session ID on successful login
                 if (session_status() == PHP_SESSION_NONE) {
                     session_start();
                 }
+                session_regenerate_id(true);
 
                 $_SESSION['user_id'] = $user['id'];
                 $_SESSION['username'] = $user['username'];
                 $_SESSION['email'] = $user['email'];
                 $_SESSION['is_admin'] = $user['is_admin'];
+                $_SESSION['login_time'] = time();
 
-                return ['success' => true, 'message' => 'Login successful!'];
+                // Log successful login
+                $security->logSecurityEvent('user_login_success', [
+                    'user_id' => $user['id'],
+                    'username' => $user['username'],
+                    'is_admin' => $user['is_admin']
+                ]);
+
+                return [
+                    'success' => true,
+                    'message' => 'Login successful!',
+                    'user_id' => $user['id'],
+                    'is_admin' => $user['is_admin'],
+                    'redirect_url' => $user['is_admin'] ? '../../backend/admin/' : '../../frontend/pages/index.php'
+                ];
             } else {
-                return ['success' => false, 'message' => 'Invalid email or password.'];
+                // Log failed login attempt
+                $security->logSecurityEvent('user_login_failed', ['identifier' => $identifier]);
+                return ['success' => false, 'message' => 'Invalid email/username or password.'];
             }
         } catch (PDOException $e) {
+            $security->logSecurityEvent('login_database_error', ['error' => $e->getMessage()]);
             return ['success' => false, 'message' => 'Login failed. Please try again.'];
         }
     }
@@ -162,25 +235,31 @@ class User
      */
     public function changePassword($userId, $currentPassword, $newPassword)
     {
+        global $security;
+
         try {
             // Verify current password
             $stmt = $this->pdo->prepare("SELECT password FROM users WHERE id = ?");
             $stmt->execute([$userId]);
             $user = $stmt->fetch();
 
-            if (!$user || !password_verify($currentPassword, $user['password'])) {
+            if (!$user || !$security->verifyPassword($currentPassword, $user['password'])) {
                 return ['success' => false, 'message' => 'Current password is incorrect.'];
             }
 
-            // Hash new password
-            $hashedPassword = password_hash($newPassword, PASSWORD_DEFAULT);
+            // Hash new password using security module
+            $hashedPassword = $security->hashPassword($newPassword);
 
             // Update password
             $stmt = $this->pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
             $stmt->execute([$hashedPassword, $userId]);
 
+            // Log password change
+            $security->logSecurityEvent('password_changed', ['user_id' => $userId]);
+
             return ['success' => true, 'message' => 'Password changed successfully!'];
         } catch (PDOException $e) {
+            $security->logSecurityEvent('password_change_failed', ['user_id' => $userId, 'error' => $e->getMessage()]);
             return ['success' => false, 'message' => 'Password change failed.'];
         }
     }

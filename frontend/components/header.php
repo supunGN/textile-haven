@@ -1,7 +1,7 @@
 <?php
-require_once 'db.php';
-require_once __DIR__ . '/../models/User.php';
-require_once __DIR__ . '/../models/Cart.php';
+require_once '../../backend/includes/db.php';
+require_once '../../backend/models/User.php';
+require_once '../../backend/models/Cart.php';
 
 $user = new User($pdo);
 $cart = new Cart($pdo);
@@ -43,9 +43,9 @@ $cartCount = $currentUser ? $cart->getCartItemCount($currentUser['id']) : 0;
                 </div>
 
                 <div class="hidden md:flex items-center space-x-8">
-                    <a href="index.php" class="text-gray-700 hover:text-primary px-3 py-2 rounded-md text-sm font-medium">Home</a>
-                    <a href="products.php" class="text-gray-700 hover:text-primary px-3 py-2 rounded-md text-sm font-medium">Shop</a>
-                    <a href="cart.php" class="text-gray-700 hover:text-primary px-3 py-2 rounded-md text-sm font-medium relative">
+                    <a href="index.php<?php echo isset($_GET['from_admin']) ? '?from_admin=1' : ''; ?>" class="text-gray-700 hover:text-primary px-3 py-2 rounded-md text-sm font-medium">Home</a>
+                    <a href="products.php<?php echo isset($_GET['from_admin']) ? '?from_admin=1' : ''; ?>" class="text-gray-700 hover:text-primary px-3 py-2 rounded-md text-sm font-medium">Shop</a>
+                    <a href="cart.php<?php echo isset($_GET['from_admin']) ? '?from_admin=1' : ''; ?>" class="text-gray-700 hover:text-primary px-3 py-2 rounded-md text-sm font-medium relative">
                         Cart
                         <?php if ($cartCount > 0): ?>
                             <span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
@@ -56,9 +56,13 @@ $cartCount = $currentUser ? $cart->getCartItemCount($currentUser['id']) : 0;
                     <?php if ($currentUser): ?>
                         <span class="text-gray-700 px-3 py-2 text-sm">Welcome, <?php echo htmlspecialchars($currentUser['username']); ?></span>
                         <?php if ($user->isAdmin()): ?>
-                            <a href="admin/products.php" class="bg-secondary hover:bg-yellow-600 text-white px-4 py-2 rounded-md text-sm font-medium">Admin</a>
+                            <?php if (isset($_GET['from_admin'])): ?>
+                                <a href="../../backend/admin/" class="bg-secondary hover:bg-yellow-600 text-white px-4 py-2 rounded-md text-sm font-medium">Back to Admin</a>
+                            <?php else: ?>
+                                <a href="../../backend/admin/" class="bg-secondary hover:bg-yellow-600 text-white px-4 py-2 rounded-md text-sm font-medium">Admin</a>
+                            <?php endif; ?>
                         <?php endif; ?>
-                        <a href="auth/logout.php" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md text-sm font-medium">Logout</a>
+                        <a href="../../backend/auth/logout.php" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md text-sm font-medium">Logout</a>
                     <?php else: ?>
                         <button onclick="openModal('loginModal')" class="bg-primary hover:bg-purple-700 text-white px-4 py-2 rounded-md text-sm font-medium">Login</button>
                     <?php endif; ?>
@@ -79,15 +83,19 @@ $cartCount = $currentUser ? $cart->getCartItemCount($currentUser['id']) : 0;
         <!-- Mobile menu -->
         <div class="mobile-menu hidden md:hidden">
             <div class="px-2 pt-2 pb-3 space-y-1 sm:px-3">
-                <a href="index.php" class="text-gray-700 hover:text-primary block px-3 py-2 rounded-md text-base font-medium">Home</a>
-                <a href="products.php" class="text-gray-700 hover:text-primary block px-3 py-2 rounded-md text-base font-medium">Shop</a>
-                <a href="cart.php" class="text-gray-700 hover:text-primary block px-3 py-2 rounded-md text-base font-medium">Cart</a>
+                <a href="index.php<?php echo isset($_GET['from_admin']) ? '?from_admin=1' : ''; ?>" class="text-gray-700 hover:text-primary block px-3 py-2 rounded-md text-base font-medium">Home</a>
+                <a href="products.php<?php echo isset($_GET['from_admin']) ? '?from_admin=1' : ''; ?>" class="text-gray-700 hover:text-primary block px-3 py-2 rounded-md text-base font-medium">Shop</a>
+                <a href="cart.php<?php echo isset($_GET['from_admin']) ? '?from_admin=1' : ''; ?>" class="text-gray-700 hover:text-primary block px-3 py-2 rounded-md text-base font-medium">Cart</a>
                 <?php if ($currentUser): ?>
                     <span class="text-gray-700 block px-3 py-2 text-base">Welcome, <?php echo htmlspecialchars($currentUser['username']); ?></span>
                     <?php if ($user->isAdmin()): ?>
-                        <a href="admin/products.php" class="bg-secondary hover:bg-yellow-600 text-white block px-3 py-2 rounded-md text-base font-medium">Admin</a>
+                        <?php if (isset($_GET['from_admin'])): ?>
+                            <a href="../../backend/admin/" class="bg-secondary hover:bg-yellow-600 text-white block px-3 py-2 rounded-md text-base font-medium">Back to Admin</a>
+                        <?php else: ?>
+                            <a href="../../backend/admin/" class="bg-secondary hover:bg-yellow-600 text-white block px-3 py-2 rounded-md text-base font-medium">Admin</a>
+                        <?php endif; ?>
                     <?php endif; ?>
-                    <a href="auth/logout.php" class="bg-red-500 hover:bg-red-600 text-white block px-3 py-2 rounded-md text-base font-medium">Logout</a>
+                    <a href="../../backend/auth/logout.php" class="bg-red-500 hover:bg-red-600 text-white block px-3 py-2 rounded-md text-base font-medium">Logout</a>
                 <?php else: ?>
                     <button onclick="openModal('loginModal')" class="bg-primary hover:bg-purple-700 text-white block px-3 py-2 rounded-md text-base font-medium">Login</button>
                 <?php endif; ?>
@@ -122,8 +130,8 @@ $cartCount = $currentUser ? $cart->getCartItemCount($currentUser['id']) : 0;
                 <!-- Login Form -->
                 <form id="loginForm" class="space-y-4">
                     <div>
-                        <label for="loginEmail" class="block text-sm font-medium text-gray-700">Email</label>
-                        <input type="email" id="loginEmail" name="email" required
+                        <label for="loginEmail" class="block text-sm font-medium text-gray-700">Email or Username</label>
+                        <input type="text" id="loginEmail" name="email" required placeholder="Enter email or username"
                             class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary">
                     </div>
                     <div>
@@ -233,7 +241,7 @@ $cartCount = $currentUser ? $cart->getCartItemCount($currentUser['id']) : 0;
 
             const formData = new FormData(this);
 
-            fetch('auth/login.php', {
+            fetch('../../backend/auth/login.php', {
                     method: 'POST',
                     body: formData
                 })
@@ -242,7 +250,12 @@ $cartCount = $currentUser ? $cart->getCartItemCount($currentUser['id']) : 0;
                     if (data.success) {
                         showAlert(data.message, 'success');
                         setTimeout(() => {
-                            window.location.reload();
+                            // Redirect based on user type
+                            if (data.redirect_url) {
+                                window.location.href = data.redirect_url;
+                            } else {
+                                window.location.reload();
+                            }
                         }, 1000);
                     } else {
                         showAlert(data.message, 'error');
@@ -266,7 +279,7 @@ $cartCount = $currentUser ? $cart->getCartItemCount($currentUser['id']) : 0;
 
             const formData = new FormData(this);
 
-            fetch('auth/register.php', {
+            fetch('../../backend/auth/register.php', {
                     method: 'POST',
                     body: formData
                 })

@@ -5,5 +5,5 @@ require_once '../includes/db.php';
 session_destroy();
 
 // Redirect to home page
-header('Location: ../index.php');
+header('Location: ../../frontend/pages/index.php');
 exit();

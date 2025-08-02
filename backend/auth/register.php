@@ -26,8 +26,14 @@ if ($password !== $confirm_password) {
     exit;
 }
 
-if (strlen($password) < 6) {
-    echo json_encode(['success' => false, 'message' => 'Password must be at least 6 characters long']);
+if (strlen($password) < 8) {
+    echo json_encode(['success' => false, 'message' => 'Password must be at least 8 characters long']);
+    exit;
+}
+
+// Additional password strength validation
+if (!preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/', $password)) {
+    echo json_encode(['success' => false, 'message' => 'Password must contain at least one lowercase letter, one uppercase letter, and one number']);
     exit;
 }
 

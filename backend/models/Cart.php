@@ -13,12 +13,12 @@ class Cart
     /**
      * Add item to cart
      */
-    public function addToCart($userId, $productId, $quantity = 1)
+    public function addToCart($userId, $productId, $quantity = 1, $sizeId = null)
     {
         try {
-            // Check if item already exists in cart
-            $stmt = $this->pdo->prepare("SELECT id, quantity FROM cart WHERE user_id = ? AND product_id = ?");
-            $stmt->execute([$userId, $productId]);
+            // Check if item already exists in cart with same size
+            $stmt = $this->pdo->prepare("SELECT id, quantity FROM cart WHERE user_id = ? AND product_id = ? AND size_id = ?");
+            $stmt->execute([$userId, $productId, $sizeId]);
             $existingItem = $stmt->fetch();
 
             if ($existingItem) {
@@ -28,8 +28,8 @@ class Cart
                 $stmt->execute([$newQuantity, $existingItem['id']]);
             } else {
                 // Add new item
-                $stmt = $this->pdo->prepare("INSERT INTO cart (user_id, product_id, quantity) VALUES (?, ?, ?)");
-                $stmt->execute([$userId, $productId, $quantity]);
+                $stmt = $this->pdo->prepare("INSERT INTO cart (user_id, product_id, size_id, quantity) VALUES (?, ?, ?, ?)");
+                $stmt->execute([$userId, $productId, $sizeId, $quantity]);
             }
 
             return ['success' => true, 'message' => 'Item added to cart!'];
@@ -45,9 +45,11 @@ class Cart
     {
         try {
             $stmt = $this->pdo->prepare("
-                SELECT c.id, c.quantity, p.id as product_id, p.name, p.description, p.price, p.image, p.stock
+                SELECT c.id, c.quantity, c.size_id, p.id as product_id, p.name, p.description, p.price, p.image1, p.image2,
+                       s.name as size_name, s.display_name as size_display_name
                 FROM cart c
                 JOIN products p ON c.product_id = p.id
+                LEFT JOIN sizes s ON c.size_id = s.id
                 WHERE c.user_id = ?
                 ORDER BY c.id DESC
             ");
@@ -148,11 +150,11 @@ class Cart
     /**
      * Check if product is in cart
      */
-    public function isInCart($userId, $productId)
+    public function isInCart($userId, $productId, $sizeId = null)
     {
         try {
-            $stmt = $this->pdo->prepare("SELECT id FROM cart WHERE user_id = ? AND product_id = ?");
-            $stmt->execute([$userId, $productId]);
+            $stmt = $this->pdo->prepare("SELECT id FROM cart WHERE user_id = ? AND product_id = ? AND size_id = ?");
+            $stmt->execute([$userId, $productId, $sizeId]);
 
             return $stmt->fetch() !== false;
         } catch (PDOException $e) {
@@ -167,9 +169,11 @@ class Cart
     {
         try {
             $stmt = $this->pdo->prepare("
-                SELECT c.id, c.quantity, p.id as product_id, p.name, p.description, p.price, p.image, p.stock
+                SELECT c.id, c.quantity, c.size_id, p.id as product_id, p.name, p.description, p.price, p.image1, p.image2,
+                       s.name as size_name, s.display_name as size_display_name
                 FROM cart c
                 JOIN products p ON c.product_id = p.id
+                LEFT JOIN sizes s ON c.size_id = s.id
                 WHERE c.id = ?
             ");
             $stmt->execute([$cartId]);
@@ -188,15 +192,63 @@ class Cart
             $cartItems = $this->getCartItems($userId);
             $errors = [];
 
+            require_once __DIR__ . '/Size.php';
+            $sizeModel = new Size($this->pdo);
+
             foreach ($cartItems as $item) {
-                if ($item['quantity'] > $item['stock']) {
-                    $errors[] = "Insufficient stock for {$item['name']}. Available: {$item['stock']}";
+                if ($item['size_id']) {
+                    // Check size-specific stock
+                    $availableStock = $sizeModel->getStockQuantity($item['product_id'], $item['size_id']);
+                    if ($item['quantity'] > $availableStock) {
+                        $sizeName = $item['size_display_name'] ?? $item['size_name'] ?? 'Unknown Size';
+                        $errors[] = "Insufficient stock for {$item['name']} (Size: {$sizeName}). Available: {$availableStock}";
+                    }
+                } else {
+                    // For items without size, check total stock across all sizes
+                    $totalStock = $sizeModel->getTotalStock($item['product_id']);
+                    if ($item['quantity'] > $totalStock) {
+                        $errors[] = "Insufficient stock for {$item['name']}. Available: {$totalStock}";
+                    }
                 }
             }
 
             return $errors;
         } catch (PDOException $e) {
             return ['Error validating cart.'];
+        }
+    }
+
+    /**
+     * Validate cart items (check stock) - alias for validateCart
+     */
+    public function validateCartItems($cartItems)
+    {
+        try {
+            $errors = [];
+
+            require_once __DIR__ . '/Size.php';
+            $sizeModel = new Size($this->pdo);
+
+            foreach ($cartItems as $item) {
+                if ($item['size_id']) {
+                    // Check size-specific stock
+                    $availableStock = $sizeModel->getStockQuantity($item['product_id'], $item['size_id']);
+                    if ($item['quantity'] > $availableStock) {
+                        $sizeName = $item['size_display_name'] ?? $item['size_name'] ?? 'Unknown Size';
+                        $errors[] = "Insufficient stock for {$item['name']} (Size: {$sizeName}). Available: {$availableStock}";
+                    }
+                } else {
+                    // For items without size, check total stock across all sizes
+                    $totalStock = $sizeModel->getTotalStock($item['product_id']);
+                    if ($item['quantity'] > $totalStock) {
+                        $errors[] = "Insufficient stock for {$item['name']}. Available: {$totalStock}";
+                    }
+                }
+            }
+
+            return $errors;
+        } catch (PDOException $e) {
+            return ['Error validating cart items.'];
         }
     }
 

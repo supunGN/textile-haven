@@ -11,13 +11,13 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $user = new User($pdo);
 
-$email = trim($_POST['email'] ?? '');
+$identifier = trim($_POST['email'] ?? ''); // The field is still named 'email' but can contain username
 $password = $_POST['password'] ?? '';
 
-if (empty($email) || empty($password)) {
+if (empty($identifier) || empty($password)) {
     echo json_encode(['success' => false, 'message' => 'Please fill in all fields']);
     exit;
 }
 
-$result = $user->login($email, $password);
+$result = $user->login($identifier, $password);
 echo json_encode($result);
